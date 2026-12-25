@@ -21,12 +21,18 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CSV_DIR = ROOT.parent / "pokeapi-master" / "pokeapi" / "data" / "v2" / "csv"
+CSV_DIR = Path(
+    os.environ.get(
+        "POKEAPI_CSV_DIR",
+        str(ROOT.parent / "pokeapi-master" / "pokeapi" / "data" / "v2" / "csv"),
+    )
+)
 OUT_DIR = ROOT / "data"
 JA_LANG = 11
 
@@ -50,6 +56,7 @@ FORM_TOKEN_JA = {
     "combat-breed": "コンバット種",
     "blaze-breed": "ブレイズ種",
     "aqua-breed": "アクア種",
+    "battle-bond": "きずなへんげ",
 }
 
 PIKACHU_COSPLAY_PIDS = frozenset({10080, 10081, 10082, 10083, 10084, 10085})
@@ -73,10 +80,14 @@ ABILITY_JA_FALLBACK = {
     312: "うなぎのぼり",  # eelevate（メガシビルドン）
     313: "ほのおのたてがみ",  # fire-mane（メガカエンジシ）
     314: "はどうのぼうご",  # aura-guard（メガルカリオZ）
+    315: "とくじょう",  # special-order（メガシャリタツ）。PokeAPI に日本語名が無い間の補完
 }
 
 # 特性違いのみの重複フォルム（ゲーム上は1エントリに統合）
+# 10116 ゲッコウガ（きずなへんげ）は通常ゲッコウガと種族値が同じだが特性が違う。
+# チャンピオンズ M-D で別枠の参加ポケモンになったので、チャンピオンズだけ候補に残す。
 EXCLUDED_DUPLICATE_PIDS = frozenset({10116, 10119, 10118})
+CHAMPIONS_KEEP_PIDS = frozenset({10116})
 
 # standard を既定レギュ、all（全作品）は世代指定の末尾に置く
 MODES = [
@@ -457,7 +468,7 @@ def main() -> None:
         pokemon_to_form,
         pokemon_form_identifier,
         species_to_pids,
-        excluded_pokemon,
+        excluded_pokemon - CHAMPIONS_KEEP_PIDS,
     )
 
     for pid in PIKACHU_COSPLAY_PIDS:
@@ -623,13 +634,15 @@ def main() -> None:
             return f"{base}（{label}）"
         return base
 
-    def pool_species(vgs: list[int] | None) -> set[int]:
+    def pool_species(vgs: list[int] | None, mode_key: str | None = None) -> set[int]:
         if vgs is None:
             return set(default_pokemon.keys())
         species_set: set[int] = set()
         for vg in vgs:
             for pid in moves_by_vg[vg]:
-                if pid in excluded_pokemon:
+                if pid in excluded_pokemon and not (
+                    mode_key == "champions" and pid in CHAMPIONS_KEEP_PIDS
+                ):
                     continue
                 sid = pokemon_species.get(pid)
                 if sid and sid in default_pokemon:
@@ -643,7 +656,9 @@ def main() -> None:
         found: set[int] = set()
         for vg in vgs:
             for pid in moves_by_vg[vg]:
-                if pid in excluded_pokemon:
+                if pid in excluded_pokemon and not (
+                    mode.get("key") == "champions" and pid in CHAMPIONS_KEEP_PIDS
+                ):
                     continue
                 if pokemon_species.get(pid) == sid:
                     found.add(pid)
@@ -798,7 +813,7 @@ def main() -> None:
     available_modes = []
     for mode in MODES:
         vgs = mode["vgs"]
-        pool = pool_species(vgs)
+        pool = pool_species(vgs, mode.get("key"))
         if vgs is not None and not pool:
             print(f"SKIP {mode['key']}: no pokemon in version groups {vgs}")
             continue
