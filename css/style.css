@@ -710,7 +710,7 @@ body {
 
 .setup-ai {
   width: min(92vw, 340px);
-  margin-top: 0.85rem;
+  margin-top: 1.28rem;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -745,11 +745,16 @@ body {
   font-weight: bold;
   border-radius: var(--radius);
   border: none;
-  background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+  background: #6ecffa;
   color: #fff;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(190, 18, 60, 0.28);
+  box-shadow: var(--shadow);
   touch-action: manipulation;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.btn-ai-battle:hover {
+  background: #7dd3fc;
 }
 
 .btn-ai-battle:active {
