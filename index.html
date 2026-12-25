@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=3.0.3">
+  <link rel="stylesheet" href="css/style.css?v=3.1.0">
 </head>
 <body>
   <div id="app">
@@ -147,6 +147,13 @@
         <div class="setup-actions">
           <button type="button" class="btn-start-setup" id="btn-start-setup" hidden>開始</button>
         </div>
+        <div class="setup-ai" id="setup-ai" hidden>
+          <div class="setup-ai-row">
+            <span class="setup-ai-new">←New！</span>
+            <button type="button" class="btn-ai-battle" id="btn-ai-battle">AIと対戦！</button>
+          </div>
+          <p class="setup-ai-note">AIは全てのパターンを検討して必ず系統を半分に減らしてきます。</p>
+        </div>
       </div>
     </section>
 
@@ -195,6 +202,10 @@
           </table>
           <button type="button" class="btn-add-condition" id="btn-add-condition">＋ 条件を追加</button>
         </div>
+      </div>
+
+      <div class="ai-ok-wrap" id="ai-ok-wrap" hidden>
+        <button type="button" class="btn-ai-ok" id="btn-ai-ok" disabled>これでＯＫ</button>
       </div>
 
       <footer class="result-zone" id="result-zone">
@@ -290,6 +301,21 @@
     </div>
   </div>
 
+  <!-- ターン表示 -->
+  <div id="overlay-turn" class="overlay-turn" aria-hidden="true">
+    <p class="turn-label" id="turn-label"></p>
+  </div>
+
+  <!-- 計算中 -->
+  <div id="overlay-thinking" class="overlay overlay-thinking" aria-hidden="true">
+    <p class="thinking-label">計算中……</p>
+  </div>
+
+  <!-- 暴走 -->
+  <div id="overlay-rampage" class="overlay-rampage" aria-hidden="true">
+    <p class="rampage-label">AIが暴走した！！</p>
+  </div>
+
   <!-- ねらいうちモードポップアップ -->
   <div id="overlay-duel" class="overlay overlay-duel" aria-hidden="true">
     <div class="duel-popup">
@@ -298,9 +324,10 @@
     </div>
   </div>
 
-  <script src="js/config.js?v=3.0.3"></script>
-  <script src="js/data.js?v=3.0.3"></script>
-  <script src="js/filter.js?v=3.0.3"></script>
-  <script src="js/app.js?v=3.0.3"></script>
+  <script src="js/config.js?v=3.1.0"></script>
+  <script src="js/data.js?v=3.1.0"></script>
+  <script src="js/filter.js?v=3.1.0"></script>
+  <script src="js/ai.js?v=3.1.0"></script>
+  <script src="js/app.js?v=3.1.0"></script>
 </body>
 </html>

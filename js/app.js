@@ -27,6 +27,10 @@
     cheatEverUsed: false,
     prevResultStats: null,
     prevConditionSignature: null,
+    aiMode: false,
+    aiToken: 0,
+    aiLocked: true,
+    playerCanAct: false,
   };
 
   const setupState = {
@@ -42,6 +46,7 @@
     $("#btn-mode-standard").classList.remove("pressed");
     $("#btn-mode-gen").classList.remove("pressed");
     $("#btn-start-setup").hidden = true;
+    $("#setup-ai").hidden = true;
     updateGenerationSelectState();
   }
 
@@ -50,6 +55,7 @@
     $("#btn-mode-standard").classList.toggle("pressed", mode === "standard");
     $("#btn-mode-gen").classList.toggle("pressed", mode === "gen");
     $("#btn-start-setup").hidden = false;
+    $("#setup-ai").hidden = false;
     updateGenerationSelectState();
   }
 
@@ -340,6 +346,10 @@
     if (!state.duelRevealed) {
       showResultStats();
     }
+    if (state.aiMode && currentLines() > 2) {
+      const token = state.aiToken;
+      beginPlayerTurn(token);
+    }
   }
 
   function refreshResults({ skipDobon = false } = {}) {
@@ -363,6 +373,8 @@
     if (state.answerPreview) {
       renderAnswerList();
     }
+
+    updateAiOkButton();
 
     if (!state.duelRevealed && !state.duelCancelled && FilterEngine.shouldDuel(lines)) {
       showDuelPopup();
@@ -895,9 +907,266 @@
     btnCheat.classList.toggle("cheat-used", state.cheatEverUsed && !state.answerPreview);
   }
 
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function bumpAiToken() {
+    state.aiToken += 1;
+    return state.aiToken;
+  }
+
+  function aiAlive(token) {
+    return state.aiMode && state.aiToken === token;
+  }
+
+  function setAiLocked(locked) {
+    state.aiLocked = locked;
+    const screen = $("#screen-game");
+    if (screen) screen.classList.toggle("ai-locked", !!locked);
+  }
+
+  function updateAiOkButton() {
+    const wrap = $("#ai-ok-wrap");
+    const btn = $("#btn-ai-ok");
+    if (!wrap || !btn) return;
+    const show = state.aiMode && state.playerCanAct && !state.duelActive && !state.duelRevealed;
+    wrap.hidden = !show;
+    const last = state.conditions[state.conditions.length - 1];
+    btn.disabled = !show || !last || !FilterEngine.isComplete(last);
+  }
+
+  function hideTurnOverlay() {
+    const overlay = $("#overlay-turn");
+    if (!overlay) return;
+    overlay.classList.remove("is-on");
+    overlay.setAttribute("aria-hidden", "true");
+  }
+
+  function hideThinking() {
+    const overlay = $("#overlay-thinking");
+    if (!overlay) return;
+    overlay.classList.remove("active");
+    overlay.setAttribute("aria-hidden", "true");
+  }
+
+  function hideRampage() {
+    const overlay = $("#overlay-rampage");
+    if (!overlay) return;
+    overlay.classList.remove("is-on");
+    overlay.setAttribute("aria-hidden", "true");
+  }
+
+  async function showTurnBanner(who, token) {
+    const overlay = $("#overlay-turn");
+    const label = $("#turn-label");
+    if (!overlay || !label) return;
+    label.textContent = who === "player" ? "あなたのターン" : "AIのターン";
+    label.className = "turn-label " + (who === "player" ? "turn-label--player" : "turn-label--ai");
+    overlay.setAttribute("aria-hidden", "false");
+    overlay.classList.add("is-on");
+    await sleep(500);
+    if (!aiAlive(token)) return;
+    await sleep(2000);
+    if (!aiAlive(token)) return;
+    overlay.classList.remove("is-on");
+    await sleep(500);
+    if (!aiAlive(token)) return;
+    overlay.setAttribute("aria-hidden", "true");
+  }
+
+  function fillAiNames(cond) {
+    if (cond.kind === "ability") {
+      cond.abilityName = DataStore.abilityById.get(cond.abilityId)?.name || "";
+    } else if (cond.kind === "move") {
+      cond.moveName = DataStore.moveById.get(cond.moveId)?.name || "";
+    } else if (cond.kind === "egg") {
+      cond.eggName = DataStore.eggById.get(cond.eggId)?.name || "";
+    } else if (cond.kind === "type" || cond.kind === "efficacy") {
+      if (cond.typeId === "single") cond.typeName = "単タイプ";
+      else cond.typeName = DataStore.typeById.get(cond.typeId)?.name || cond.typeName || "";
+    }
+    return cond;
+  }
+
+  async function playAiCondition(choiceCond, token) {
+    const row = state.conditions[state.conditions.length - 1];
+    if (!row) return;
+    const chosen = fillAiNames({ ...choiceCond });
+
+    row.kind = chosen.kind;
+    renderConditions();
+    await sleep(1500);
+    if (!aiAlive(token)) return;
+
+    if (chosen.kind === "type") {
+      row.typeId = chosen.typeId;
+      row.typeName = chosen.typeName;
+    } else if (chosen.kind === "efficacy") {
+      row.typeId = chosen.typeId;
+      row.typeName = chosen.typeName;
+      renderConditions();
+      await sleep(1500);
+      if (!aiAlive(token)) return;
+      row.effKey = chosen.effKey;
+    } else if (chosen.kind === "ability") {
+      row.abilityId = chosen.abilityId;
+      row.abilityName = chosen.abilityName;
+    } else if (chosen.kind === "move") {
+      row.moveId = chosen.moveId;
+      row.moveName = chosen.moveName;
+    } else if (chosen.kind === "egg") {
+      row.eggId = chosen.eggId;
+      row.eggName = chosen.eggName;
+    } else if (chosen.kind === "stat") {
+      row.statKey = chosen.statKey;
+      renderConditions();
+      await sleep(1500);
+      if (!aiAlive(token)) return;
+      row.statValue = chosen.statValue;
+    }
+    renderConditions();
+    await sleep(1500);
+    if (!aiAlive(token)) return;
+
+    row.op = chosen.op;
+    renderConditions();
+    refreshResults();
+    await sleep(1500);
+  }
+
+  async function showRampage(token) {
+    const overlay = $("#overlay-rampage");
+    if (!overlay) return;
+    overlay.setAttribute("aria-hidden", "false");
+    overlay.classList.add("is-on");
+    await sleep(3000);
+    if (!aiAlive(token)) return;
+    overlay.classList.remove("is-on");
+    await sleep(200);
+    overlay.setAttribute("aria-hidden", "true");
+  }
+
+  function currentLines() {
+    return FilterEngine.countResults(state.hits).lines;
+  }
+
+  async function beginPlayerTurn(token) {
+    if (!aiAlive(token)) return;
+    if (state.duelActive || state.duelRevealed || currentLines() <= 2) return;
+    state.playerCanAct = false;
+    setAiLocked(true);
+    updateAiOkButton();
+    state.conditions.push(newCondition());
+    renderConditions();
+    const lastRow = $("#conditions-body tr:last-child");
+    if (lastRow) lastRow.scrollIntoView({ block: "nearest" });
+    await showTurnBanner("player", token);
+    if (!aiAlive(token)) return;
+    state.playerCanAct = true;
+    setAiLocked(false);
+    updateAiOkButton();
+  }
+
+  async function beginAiTurn(token) {
+    if (!aiAlive(token)) return;
+    if (state.duelActive || state.duelRevealed || currentLines() <= 2) return;
+    state.playerCanAct = false;
+    setAiLocked(true);
+    updateAiOkButton();
+    state.conditions.push(newCondition());
+    renderConditions();
+    const lastRow = $("#conditions-body tr:last-child");
+    if (lastRow) lastRow.scrollIntoView({ block: "nearest" });
+    await showTurnBanner("ai", token);
+    if (!aiAlive(token)) return;
+
+    let thinkingTimer = setTimeout(() => {
+      if (!aiAlive(token)) return;
+      const overlay = $("#overlay-thinking");
+      overlay.classList.add("active");
+      overlay.setAttribute("aria-hidden", "false");
+    }, 500);
+
+    const result = await AiBrain.searchAsync(state.hits, {
+      allowEgg: isFullPokedexMode(),
+      types: DataStore.types,
+      chart: DataStore.typeEfficacy,
+      isCancelled: () => !aiAlive(token),
+    });
+    clearTimeout(thinkingTimer);
+    hideThinking();
+    if (!aiAlive(token) || result.cancelled) return;
+
+    if (!result.choice) {
+      await beginPlayerTurn(token);
+      return;
+    }
+
+    if (result.rampage) {
+      await showRampage(token);
+      if (!aiAlive(token)) return;
+    }
+
+    await playAiCondition(result.choice.cond, token);
+    if (!aiAlive(token)) return;
+
+    if (state.duelActive || currentLines() <= 2) {
+      setAiLocked(true);
+      updateAiOkButton();
+      return;
+    }
+    await beginPlayerTurn(token);
+  }
+
+  async function onPlayerOk() {
+    if (!state.aiMode || !state.playerCanAct) return;
+    const last = state.conditions[state.conditions.length - 1];
+    if (!last || !FilterEngine.isComplete(last)) return;
+    refreshResults();
+    const lines = currentLines();
+    if (lines <= 1) return;
+    state.playerCanAct = false;
+    setAiLocked(true);
+    updateAiOkButton();
+    if (state.duelActive || lines === 2) return;
+    const token = state.aiToken;
+    await beginAiTurn(token);
+  }
+
+  function startAiMatch() {
+    const token = bumpAiToken();
+    state.playerCanAct = false;
+    setAiLocked(true);
+    hideTurnOverlay();
+    hideThinking();
+    hideRampage();
+    updateAiOkButton();
+    beginPlayerTurn(token);
+  }
+
+  function stopAiMatch() {
+    bumpAiToken();
+    state.aiMode = false;
+    state.playerCanAct = false;
+    setAiLocked(false);
+    hideTurnOverlay();
+    hideThinking();
+    hideRampage();
+    updateAiOkButton();
+    const addBtn = $("#btn-add-condition");
+    if (addBtn) addBtn.hidden = false;
+  }
+
   function resetGame({ withRandomFirst = false } = {}) {
     resetDuelState();
-    if (withRandomFirst) {
+    bumpAiToken();
+    hideTurnOverlay();
+    hideThinking();
+    hideRampage();
+    if (state.aiMode) {
+      state.conditions = withRandomFirst ? [drawRandomFirstCondition()] : [];
+    } else if (withRandomFirst) {
       state.conditions = [drawRandomFirstCondition()];
     } else {
       state.conditions = [newCondition()];
@@ -913,18 +1182,25 @@
     showResultStats();
     renderConditions();
     refreshResults();
+    const addBtn = $("#btn-add-condition");
+    if (addBtn) addBtn.hidden = !!state.aiMode;
+    state.playerCanAct = false;
+    setAiLocked(!!state.aiMode);
+    updateAiOkButton();
   }
 
-  async function startGame(modeKey, modeLabel) {
+  async function startGame(modeKey, modeLabel, { vsAi = false } = {}) {
     showScreen("loading");
     await DataStore.loadMode(modeKey);
     state.modeKey = modeKey;
     state.modeLabel = modeLabel;
+    state.aiMode = !!vsAi;
     state.timeSec = Number($("#select-time").value);
     resetGame({ withRandomFirst: setupState.randomFirst });
     const bannerTitle = $("#banner-title");
-    if (bannerTitle) bannerTitle.textContent = modeLabel;
+    if (bannerTitle) bannerTitle.textContent = vsAi ? `${modeLabel}・AI` : modeLabel;
     showScreen("game");
+    if (state.aiMode) startAiMatch();
   }
 
   function populateGenerationSelect() {
@@ -1221,7 +1497,16 @@
 
   $("#btn-start-setup").addEventListener("click", () => {
     const mode = getSelectedGameMode();
-    if (mode) startGame(mode.key, mode.label);
+    if (mode) startGame(mode.key, mode.label, { vsAi: false });
+  });
+
+  $("#btn-ai-battle").addEventListener("click", () => {
+    const mode = getSelectedGameMode();
+    if (mode) startGame(mode.key, mode.label, { vsAi: true });
+  });
+
+  $("#btn-ai-ok").addEventListener("click", () => {
+    onPlayerOk();
   });
 
   $("#btn-add-condition").addEventListener("click", () => {
@@ -1231,7 +1516,10 @@
 
   $("#btn-restart").addEventListener("click", async () => {
     const ok = await confirmDialog("同じルールで初めから遊びますか？");
-    if (ok) resetGame({ withRandomFirst: setupState.randomFirst });
+    if (ok) {
+      resetGame({ withRandomFirst: setupState.randomFirst });
+      if (state.aiMode) startAiMatch();
+    }
   });
 
   $("#btn-cheat").addEventListener("click", toggleAnswerPreview);
@@ -1239,6 +1527,7 @@
   $("#btn-exit").addEventListener("click", async () => {
     const ok = await confirmDialog("ゲームを終了してスタート画面に戻りますか？");
     if (!ok) return;
+    stopAiMatch();
     resetDuelState();
     state.cheatEverUsed = false;
     updateCheatButtonUI();
