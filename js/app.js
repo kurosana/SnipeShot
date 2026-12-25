@@ -1241,6 +1241,13 @@
     updateCheatButtonUI();
     renderAnswerList({ showShare: true });
     $("#btn-reveal").hidden = true;
+    // AI対戦中はねらいうち到達後も条件表がロックされたままなので、
+    // 解答発表後は通常対戦と同じく除外・条件確認ができるようにする。
+    if (state.aiMode) {
+      state.playerCanAct = false;
+      setAiLocked(false);
+      updateAiOkButton();
+    }
   }
 
   function formatConditionForShare(cond) {
